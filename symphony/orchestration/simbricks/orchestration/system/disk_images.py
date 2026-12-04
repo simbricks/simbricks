@@ -24,6 +24,7 @@ from __future__ import annotations
 
 import abc
 import asyncio
+import csv
 import enum
 import hashlib
 import io
@@ -442,32 +443,37 @@ class DynamicDiskImage(DiskImage):
                 return path
         raise RuntimeError(f"{type(self).__name__}-{self.id()}: image has not been built yet")
 
-    async def _kernel_version(self, image: str) -> str:
-        """Newest kernel installed in the image, read from /boot."""
+    async def _list_boot_files(self, image: str) -> set[str]:
+        """Guest paths of the regular files under /boot and VMLINUX_DIR."""
+        cmd = guestfs_env() + [
+            utils_base.require_exec(self.virt_ls_exec, _GUESTFS_HINT),
+            "-a",
+            image,
+            "--csv",
+            "-lR",
+            "/boot",
+            VMLINUX_DIR,
+        ]
         proc = await asyncio.create_subprocess_exec(
-            *(
-                guestfs_env()
-                + [utils_base.require_exec(self.virt_ls_exec, _GUESTFS_HINT), "-a", image, "/boot"]
-            ),
-            stdout=asyncio.subprocess.PIPE,
-            stderr=asyncio.subprocess.PIPE,
+            *cmd, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE
         )
         stdout, stderr = await proc.communicate()
-        if proc.returncode != 0:
+        files: set[str] = set()
+        dirs: set[str] = set()
+        # Rows are type, mode, size, path and, for a symlink, its target.
+        for row in csv.reader(io.StringIO(stdout.decode(errors="replace"))):
+            if len(row) < 4:
+                continue
+            if row[0] == "-":
+                files.add(row[3])
+            elif row[0] == "d":
+                dirs.add(row[3])
+        # Require that at least /boot is in the image
+        if "/boot" not in dirs:
             raise RuntimeError(
                 f"could not list /boot in '{image}': {stderr.decode(errors='replace')}"
             )
-        versions = sorted(
-            (
-                line[len("vmlinuz-") :]
-                for line in stdout.decode(errors="replace").splitlines()
-                if line.startswith("vmlinuz-")
-            ),
-            key=version_key,
-        )
-        if not versions:
-            raise RuntimeError(f"no /boot/vmlinuz-* in '{image}'")
-        return versions[-1]
+        return files
 
     async def _produce_boot_artifacts(
         self,
@@ -481,13 +487,35 @@ class DynamicDiskImage(DiskImage):
         shipped alongside the image -- override this.
         """
         image = self._built_image(inst)
-        version = await self._kernel_version(image)
+        files = await self._list_boot_files(image)
+        # Every kind is named after the newest kernel, found by its vmlinuz.
+        versions = sorted(
+            (
+                path.name[len("vmlinuz-") :]
+                for path in map(pathlib.PurePosixPath, files)
+                if path.parent == pathlib.PurePosixPath("/boot")
+                and path.name.startswith("vmlinuz-")
+            ),
+            key=version_key,
+        )
+        if not versions:
+            await inst.command_executor.msg_warning(
+                f"{type(self).__name__}-{self.id()}: no /boot/vmlinuz-* in '{image}', so no"
+                " boot artifacts can be extracted from it"
+            )
+            return
+        version = versions[-1]
         # What each kind is called inside the guest.
         guest_names = {
             BootArtifact.VMLINUZ: f"/boot/vmlinuz-{version}",
             BootArtifact.INITRD: f"/boot/initrd.img-{version}",
             BootArtifact.VMLINUX: f"{VMLINUX_DIR}/vmlinux-{version}",
         }
+
+        kinds = [k for k in kinds if guest_names[k] in files]
+        if not kinds:
+            return
+
         # One copy-out for all: the appliance boot is the cost, not the number
         # of files.
         cmd = guestfs_env() + [
