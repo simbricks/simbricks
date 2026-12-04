@@ -512,7 +512,15 @@ class DynamicDiskImage(DiskImage):
             BootArtifact.VMLINUX: f"{VMLINUX_DIR}/vmlinux-{version}",
         }
 
-        kinds = [k for k in kinds if guest_names[k] in files]
+        available_kinds = []
+        for k in kinds:
+            if guest_names[k] in files:
+                available_kinds.append(k)
+            else:
+                await inst.command_executor.msg_info(
+                    f"INFO: could not extract {k.value} boot artifact {guest_names[k]}"
+                )
+        kinds = available_kinds
         if not kinds:
             return
 
