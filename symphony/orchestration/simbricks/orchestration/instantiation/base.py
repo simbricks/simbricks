@@ -37,9 +37,6 @@ from simbricks.orchestration.instantiation import fragment as inst_fragment
 from simbricks.orchestration.instantiation import proxy as inst_proxy
 from simbricks.orchestration.instantiation import socket as inst_socket
 from simbricks.orchestration.system import base as sys_base
-from simbricks.orchestration.system import eth as sys_eth
-from simbricks.orchestration.system import mem as sys_mem
-from simbricks.orchestration.system import pcie as sys_pcie
 from simbricks.utils import base as utils_base
 from simbricks.utils import file as utils_file
 
@@ -486,21 +483,19 @@ class Instantiation(utils_base.IdObj):
         channel = interface.get_chan_raise()
         queue_ident = f"{channel.a._id}.{channel._id}.{channel.b._id}"
 
-        queue_type = None
-        match interface:
-            case sys_pcie.PCIeHostInterface() | sys_pcie.PCIeDeviceInterface():
-                queue_type = "pci"
-            case sys_mem.MemDeviceInterface() | sys_mem.MemHostInterface():
-                queue_type = "mem"
-            case sys_eth.EthInterface():
-                queue_type = "eth"
-            case _:
-                raise Exception("cannot create socket path for given interface type")
-
-        assert queue_type is not None
-        return self.env.shm_base(f"{queue_type}-{queue_ident}")
+        protocol_type = interface.INTERFACE_PROTOCOL_TYPE
+        if protocol_type is None:
+            raise Exception(
+                f"cannot create socket path for interface type {type(interface).__name__}, "
+                "which sets no INTERFACE_PROTOCOL_TYPE"
+            )
+        return self.env.shm_base(f"{protocol_type}-{queue_ident}")
 
     def get_socket(self, interface: sys_base.Interface) -> inst_socket.Socket | None:
+        # an interface that is not connected (e.g. an unused port) has no socket
+        if not interface.is_connected():
+            return None
+
         if self._opposing_interface_within_same_sim(interface=interface):
             return None
 
@@ -655,6 +650,10 @@ class Instantiation(utils_base.IdObj):
                 for inf_a in comp_a.interfaces():
                     # already assigned interface
                     if inf_a in self._inf_socktype_assignment:
+                        continue
+
+                    # unconnected interface => no socket to assign
+                    if not inf_a.is_connected():
                         continue
 
                     # both interfaces of channel are located in the same simulator

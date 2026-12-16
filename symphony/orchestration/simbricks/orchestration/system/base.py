@@ -325,6 +325,9 @@ class Interface(utils_base.IdObj):
     A host component could e.g. have multiple PCI Interfaces.
     """
 
+    # Kind of protocol this interface type uses (e.g. "pci")
+    INTERFACE_PROTOCOL_TYPE: str | None = None
+
     def __init__(self, c: Component) -> None:
         super().__init__()
         self._component: Component | None = c
@@ -378,6 +381,7 @@ class Interface(utils_base.IdObj):
         json_obj = super().toJSON()
         json_obj["component"] = self.component.id()
         json_obj["channel"] = self.channel.id() if self.channel is not None else None
+        json_obj["interface_protocol_type"] = self.INTERFACE_PROTOCOL_TYPE
         return json_obj
 
     @classmethod
@@ -403,6 +407,9 @@ class DummyInterface(Interface):
     def fromJSON(cls, system: System, json_obj: dict) -> tpe.Self:
         instance = super().fromJSON(system, json_obj)
         instance._is_dummy = True
+        instance.INTERFACE_PROTOCOL_TYPE = utils_base.get_json_attr_top_or_none(
+            json_obj, "interface_protocol_type"
+        )
         return instance
 
 

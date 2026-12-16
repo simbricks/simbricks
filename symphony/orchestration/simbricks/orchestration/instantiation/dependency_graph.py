@@ -153,6 +153,10 @@ def build_simulation_dependency_graph(
     for sim_a in inst.assigned_fragment.all_simulators():
         for comp_a in sim_a.components():
             for inf_a in comp_a.interfaces():
+                # unconnected interface => no peer to depend on
+                if not inf_a.is_connected():
+                    continue
+
                 # both interfaces of channel are located in the same simulator => no dependency
                 if inst._opposing_interface_within_same_sim(interface=inf_a):
                     continue

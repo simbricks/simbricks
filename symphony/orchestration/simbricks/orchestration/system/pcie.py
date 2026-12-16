@@ -29,6 +29,8 @@ from simbricks.utils import base as utils_base
 
 
 class PCIeHostInterface(base.Interface):
+    INTERFACE_PROTOCOL_TYPE = "pci"
+
     # Note AK: Component here is on purpose. Other simulators than host
     # simulators can also have PCIeHost interfaces (e.g. a PCIe switch)
     def __init__(self, c: base.Component) -> None:
@@ -36,6 +38,8 @@ class PCIeHostInterface(base.Interface):
 
 
 class PCIeDeviceInterface(base.Interface):
+    INTERFACE_PROTOCOL_TYPE = "pci"
+
     def __init__(self, c: base.Component) -> None:
         super().__init__(c)
 
