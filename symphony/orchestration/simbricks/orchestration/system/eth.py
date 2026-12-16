@@ -29,6 +29,8 @@ from simbricks.utils import base as utils_base
 
 
 class EthInterface(base.Interface):
+    INTERFACE_PROTOCOL_TYPE = "eth"
+
     def __init__(self, c: base.Component) -> None:
         super().__init__(c)
 

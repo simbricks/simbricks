@@ -29,6 +29,8 @@ from simbricks.utils import base as utils_base
 
 
 class MemHostInterface(base.Interface):
+    INTERFACE_PROTOCOL_TYPE = "mem"
+
     # Note AK: Component here is on purpose. Other simulators than host
     # simulators can also have MemHost interfaces (e.g. a Mem switch)
     def __init__(self, c: base.Component) -> None:
@@ -36,6 +38,8 @@ class MemHostInterface(base.Interface):
 
 
 class MemDeviceInterface(base.Interface):
+    INTERFACE_PROTOCOL_TYPE = "mem"
+
     def __init__(self, c: base.Component) -> None:
         super().__init__(c)
 
