@@ -20,6 +20,8 @@
 # TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE
 # SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
+import logging
+
 from typer import Option, Typer
 from typing_extensions import Annotated
 
@@ -63,7 +65,14 @@ async def amain(
     disable_telemetry: Annotated[
         bool, Option(help="Disable Telemetry.")
     ] = cli_settings().telemetry.disabled,
+    log_level: Annotated[str, Option(help="Log level, e.g. INFO.")] = cli_settings().log_level,
 ):
+    logging.basicConfig(
+        level=log_level.upper(),
+        format="%(asctime)s - cli - %(levelname)s - %(message)s",
+        datefmt="%Y-%m-%d %H:%M:%S",
+    )
+
     settings = cli_settings()
     settings.client.namespace = ns
     settings.telemetry.disabled = disable_telemetry
