@@ -34,7 +34,7 @@ app = Typer(help="Managing SimBricks User.")
 @async_cli()
 async def authenticate():
     """Explicitly trigger user authentication. (Usually not necessary to do this explicitly)"""
-    await auth.TokenProvider().access_token()
+    await auth.token_provider().access_token()
 
 
 @app.command()
