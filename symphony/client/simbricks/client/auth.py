@@ -23,8 +23,10 @@ from __future__ import annotations
 
 import asyncio
 import json
+import logging
 import os
 import sys
+import threading
 import time
 
 import aiohttp
@@ -32,6 +34,8 @@ import httpx
 from requests.auth import AuthBase
 
 from .settings import client_settings
+
+LOGGER = logging.getLogger(__name__)
 
 
 class Token:
@@ -200,7 +204,9 @@ class TokenProvider:
         self._toke_filepath: str = "auth.json"
         self._token: Token | None = None
         self._toke_client = TokenClient()
-        self._lock = asyncio.Lock()
+        # A threading lock, as tokens are also requested from the telemetry exporter's
+        # background thread, which runs its own event loop (see SimBricksRequestsAuth).
+        self._lock = threading.Lock()
 
     def _access_valid(self) -> bool:
         """Internal function that returns true iff the cached token is still valid.
@@ -226,12 +232,17 @@ class TokenProvider:
 
         if self._refresh_valid():
             assert self._token
+            LOGGER.info(f"refreshing access token (thread: {threading.current_thread().name})")
             self._token = await self._toke_client.refresh_token(old_token=self._token)
         else:
+            LOGGER.info(f"retrieving new token (thread: {threading.current_thread().name})")
             self._token = await self._toke_client.retrieve_token()
 
         assert self._token
         self._token.store_token(self._toke_filepath)
+        LOGGER.info(
+            f"stored new token, access token valid until {time.ctime(self._token.access_valid_until)}"
+        )
 
     async def access_token(self) -> str:
         """Return a valid access token that can be used as Bearer token to make requests.
@@ -240,10 +251,16 @@ class TokenProvider:
             access_token = await token_provider.access_token()
             request.headers[Authorization] = f"Bearer {access_token}"
         """
-        async with self._lock:
+        # Poll instead of blocking: waiting on a threading primitive would block the whole
+        # event loop, possibly while another task on this loop holds the lock.
+        while not self._lock.acquire(blocking=False):
+            await asyncio.sleep(0.01)
+        try:
             await self._refresh_token()
             assert self._token
             return self._token.access_token
+        finally:
+            self._lock.release()
 
 
 class SimBricksHttpxAuth(httpx.Auth):
