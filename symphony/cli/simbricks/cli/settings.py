@@ -30,6 +30,8 @@ class CliSettings(BaseSettings):
     client: ClientSettings = Field(default_factory=client_settings)
     telemetry: TelemetryConfig = TelemetryConfig()
 
+    log_level: str = "WARNING"
+
     model_config = SettingsConfigDict(
         env_prefix="",
         env_nested_delimiter="_",
